@@ -87,8 +87,8 @@
   <section class="panel" id="p-credit">
     <div class="box">
       <h2>12월 28일(월) 포인트 일괄 적립용</h2>
-      <p>룰렛 당첨금 + 응모권 당첨을 <b>휴대폰 번호·매장별로 합산</b>한 목록이에요. 12/28에 이 CSV를 매장별로 나눠 점주님께 전달하고, 매장이 손님 번호로 적립합니다.</p>
-      <div class="row"><button class="btn" id="btn-c-load">적립 목록 만들기</button><button class="btn ghost" id="btn-c-csv" disabled>적립용 CSV (매장 순)</button><button class="btn ghost" id="btn-c-store" disabled>매장별 정산 합계 CSV (마켓봄 포인트)</button><span class="note" id="c-msg"></span></div>
+      <p>룰렛 당첨금 + 응모권 당첨을 <b>휴대폰 번호·매장별로 합산</b>한 목록이에요. <b>[점주용 당첨 명단 올리기]</b>를 누르면 매장마다 전용 주소가 만들어지고, 점주님이 그 주소에서 명단을 보고 엑셀로 내려받아 직접 적립합니다.</p>
+      <div class="row"><button class="btn" id="btn-c-load">적립 목록 만들기</button><button class="btn ghost" id="btn-c-csv" disabled>적립용 CSV (매장 순)</button><button class="btn ghost" id="btn-c-store" disabled>매장별 정산 합계 CSV (마켓봄 포인트)</button><button class="btn" id="btn-c-pub" disabled>점주용 당첨 명단 올리기</button><button class="btn ghost" id="btn-c-links" disabled>점주 전용 주소 CSV</button><span class="note" id="c-msg"></span></div>
     </div>
     <div class="tscroll"><table id="c-tbl"></table></div>
   </section>
@@ -253,7 +253,8 @@
       <h2>6. 포인트 적립 (12/28 월) <span class="where">[본사 관리 › 포인트 적립 목록]</span></h2>
       <ol class="steps">
         <li><span class="kbd">적립 목록 만들기</span> — 룰렛 당첨금 + 응모권 1,000P를 <b>휴대폰 번호·매장별로 합산</b>해요.</li>
-        <li><span class="kbd">적립용 CSV (매장 순)</span> — 매장별로 나눠 점주님(담당 SV)께 전달해요. 매장은 손님 번호로 적립해요.</li>
+        <li><span class="kbd">점주용 당첨 명단 올리기</span> — 매장마다 전용 주소에 그 매장 명단만 올려요. <span class="kbd">점주 전용 주소 CSV</span>를 받아 주소를 매장별로 전달하면, 점주님이 화면에서 명단을 보고 엑셀로 내려받아 직접 적립해요. 주소에 손님 번호가 보이니 <b>그 매장 점주님께만</b> 보내세요.</li>
+        <li><span class="kbd">적립용 CSV (매장 순)</span> — 본사 보관용 전체 목록이에요.</li>
         <li><span class="kbd">매장별 정산 합계 CSV</span> — 매장별 합계만큼 본사가 마켓봄 포인트로 정산해요.</li>
       </ol>
       <p class="note">포인트는 룰렛을 돌린 매장에서만 적립·사용돼요. 굿즈 당첨은 금액 0원으로 나오고 따로 발송해요.</p>
@@ -513,7 +514,7 @@ $('btn-c-load').addEventListener('click', async () => {
   credit = Object.values(by).map(o => ({ ...o, total:o.roulette+o.bonus })).sort((a,b)=>b.total-a.total);
   const tot = credit.reduce((a,c)=>a+c.total,0);
   $('c-msg').textContent = `${won(credit.length)}건 · 합계 ${won(tot)}원` + (missing ? ` · 번호 미입력 당첨 ${won(missing)}건은 제외` : '');
-  $('btn-c-csv').disabled = $('btn-c-store').disabled = !credit.length;
+  $('btn-c-csv').disabled = $('btn-c-store').disabled = !credit.length; $('btn-c-pub').disabled = false;
   table($('c-tbl'), [
     { h:'휴대폰', v:c=>c.phone, f:c=>fmtPhone(c.phone) },
     { h:'적립 지점', v:c=>c.store, f:c=>`${c.store} ${esc(c.storeName)}` },
@@ -530,6 +531,40 @@ $('btn-c-store').addEventListener('click', () => { const by = {};
   credit.forEach(c => { const o = by[c.store] ??= { name:c.storeName, n:0, total:0 }; o.n++; o.total += c.total; });
   downloadCsv(`매장별_정산합계_${fmtTime(new Date()).slice(0,10)}.csv`, ['매장코드','매장명','적립 건수(번호)','적립 합계(원)'],
     Object.entries(by).sort().map(([k,o]) => [k, o.name, o.n, o.total])); });
+
+// ---------- 점주용 당첨 명단 (11/27) ----------
+// 매장마다 추측할 수 없는 전용 키를 만들고 ownerLists/{키}에 그 매장 명단만 올려요. 점주 주소 = store.html?s=매장번호&k=키
+// 키는 storesPrivate(본사만 읽기)에 보관 → 다시 올려도 주소는 그대로. 주소 CSV는 외부 공개 금지(손님 번호가 보이는 주소)
+const KEY_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), b => KEY_CHARS[b % KEY_CHARS.length]).join('');
+let ownerLinks = [];
+$('btn-c-pub').addEventListener('click', async () => {
+  if(!confirm('지금 적립 목록을 매장별로 나눠 점주용 화면에 올릴까요?\n이미 올린 명단은 지금 내용으로 바뀝니다.')) return;
+  const btn = $('btn-c-pub'); btn.disabled = true; $('c-msg').textContent = '점주용 명단을 올리는 중…';
+  try{
+    const sp = await getDocs(collection(db,'storesPrivate')); const keyOf = {};
+    sp.docs.forEach(d => { if(d.data().listKey) keyOf[d.id] = d.data().listKey; });
+    const byStore = {}; credit.forEach(c => (byStore[c.store] ??= []).push(c));
+    const codes = [...new Set([...Object.keys(stores), ...Object.keys(byStore)])].sort();
+    let batch = writeBatch(db), n = 0; ownerLinks = [];
+    const flush = async () => { await batch.commit(); batch = writeBatch(db); n = 0; };
+    for(const code of codes){
+      const key = keyOf[code] || newKey(), name = stores[code]?.name || byStore[code]?.[0]?.storeName || '';
+      const rows = (byStore[code]||[]).slice().sort((a,b)=>b.total-a.total).map(c => ({ phone:c.phone, total:c.total, roulette:c.roulette, bonus:c.bonus }));
+      const total = rows.reduce((a,x)=>a+x.total,0);
+      if(!keyOf[code]){ batch.set(doc(db,'storesPrivate',code), { listKey:key }, { merge:true }); n++; }
+      batch.set(doc(db,'ownerLists',key), { store:code, name, madeAt:new Date(), count:rows.length, total, rows }); n++;
+      ownerLinks.push([code, name, rows.length, total, baseUrl()+'store.html?s='+code+'&k='+key]);
+      if(n >= 400) await flush();
+    }
+    if(n) await flush();
+    $('c-msg').textContent = `점주용 명단 ${won(ownerLinks.length)}개 매장 올림 · [점주 전용 주소 CSV]를 받아 매장별로 전달하세요`;
+    $('btn-c-links').disabled = false;
+  }catch(e){ console.error(e); $('c-msg').textContent = '올리지 못했어요: ' + why(e); }
+  btn.disabled = false;
+});
+$('btn-c-links').addEventListener('click', () => downloadCsv(`점주전용주소_외부반출금지_${fmtTime(new Date()).slice(0,10)}.csv`,
+  ['매장코드','매장명','적립 건수(번호)','적립 합계(원)','점주 전용 주소'], ownerLinks));
 
 // ---------- 당첨 보드 (전체 매장 · 1~5등 · 굿즈 · 꽝) ----------
 let boardRows = [], boardFilter = 'all', boardInfo = {};

@@ -636,15 +636,15 @@ $('btn-s-load').addEventListener('click', async () => {
   const avg = (f) => { const v = surveys.map(f).filter(x => typeof x==='number' && x>=0); return v.length ? (v.reduce((a,b)=>a+b,0)/v.length).toFixed(2) : '-'; };
   const top = k => { const c = {}; surveys.forEach(s => [].concat(s[k]||[]).forEach(v => c[v] = (c[v]||0)+1)); const e = Object.entries(c).sort((a,b)=>b[1]-a[1])[0]; return e ? `${esc(e[0])} (${e[1]})` : '-'; };
   $('s-cards').innerHTML = `<div class="card"><div class="k">응답 수</div><div class="v">${won(surveys.length)}</div></div>`
-    + `<div class="card"><div class="k">추천 의향 평균 (0~10)</div><div class="v">${avg(s=>s.q16)}</div></div>`
+    + `<div class="card"><div class="k">청결 만족도 평균 (5점)</div><div class="v">${avg(s=>(s.q12||[])[2])}</div></div>`
     + `<div class="card"><div class="k">맛 만족도 평균 (5점)</div><div class="v">${avg(s=>(s.q12||[])[0])}</div></div>`
     + `<div class="card"><div class="k">고르는 이유 1위</div><div class="v" style="font-size:16px">${top('q7')}</div></div>`;
   table($('s-tbl'), [
     { h:'시각', v:s=>s.createdAt?.seconds||0, f:s=>fmtTime(s.createdAt) },
     { h:'매장', v:s=>s.store },
     { h:'연령', v:s=>s.q1 }, { h:'성별', v:s=>s.q2 }, { h:'방문', v:s=>s.q4 }, { h:'때', v:s=>s.q5 },
-    { h:'이유', v:s=>(s.q7||[]).join(', ') }, { h:'자주 먹는 메뉴', v:s=>s.q9 },
-    { h:'맛·가격·청결·편함', v:s=>(s.q12||[]).join(' / ') }, { h:'추천', v:s=>s.q16, num:1 }, { h:'좋은 점', v:s=>s.q14 },
+    { h:'이유', v:s=>(s.q7||[]).join(', ') }, { h:'먹어보고 싶은 메뉴', v:s=>(s.q10||[]).join(', ') },
+    { h:'맛·가격·청결·편함', v:s=>(s.q12||[]).join(' / ') }, { h:'아쉬운 점', v:s=>(s.q13||[]).join(', ') }, { h:'더 자주 오려면', v:s=>(s.q15||[]).join(', ') }, { h:'좋은 점', v:s=>s.q14 }, { h:'사장님께 하고 싶은 말', v:s=>s.q17 },
   ], surveys);
 });
 const SV_COLS = ['q1','q2','q3','etc3','q4','q5','q6','q7','etc7','q8','q9','q10','etc10','q11','q12','q13','etc13','q14','q15','etc15','q16','q17'];

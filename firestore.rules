@@ -1,12 +1,12 @@
 rules_version = '2';
-// 카페인24 크리스마스 럭키룰렛 · Firestore 보안 규칙 (2026-11-13 최신화 · 매장당 200장 · 210개 매장 · 점주 의견 voices 추가 · 11/19 의견 문항 q25~q30 추가 · 11/24 당첨 손님 설문 허용 · 5등 500P 추가 · 학동점 12/7~11 사전 이벤트(150 · 207 · 208 묶음))
+// 카페인24 크리스마스 럭키룰렛 · Firestore 보안 규칙 (2026-11-13 최신화 · 매장당 200장 · 210개 매장 · 점주 의견 voices 추가 · 11/19 의견 문항 q25~q30 추가 · 11/24 당첨 손님 설문 허용 · 5등 500P 추가 · 학동점 12/7~11 사전 이벤트(150 · 207 · 208 묶음) · 12/8 응모권 500P · 1,000P, 지급 합계 50만원 한도)
 // 11/4 변경: 등수를 tiers 컬렉션으로 분리(스티커를 쓴 뒤에만 읽힘) · 참여 가능 날짜를 서버에서 강제 · 집계/선착순 카운터를 실제 기록과 묶음
 // 등수 번호: 1~4 포인트 · 5 꽝 · 6 다라미 텀블러 · 7 다라미 양산 · 8 = 5등 500P (11/24 추가)
 // Firebase 콘솔 → Firestore Database → 규칙 탭: 전체를 지우고 이 파일 내용을 통째로 붙여넣고 '게시'.
 //
 // 스티커 1장 = 고유 QR 1개 = 룰렛 1번
 //  ① codes 잠금 + phones 기록 (등수 모름) → ② tiers 읽기(잠근 뒤에만) → ③ entries + wins + stats 한 번에 기록
-// 꽝(5등)이면: 만족도 조사(번호당 1번, surveys/{번호} + surveyed/{번호}) → 응모권 룰렛 → 당첨이면 claims/{번호}(번호당 1번, 선착순 240명)
+// 꽝(5등)이면: 만족도 조사(번호당 1번, surveys/{번호} + surveyed/{번호}) → 응모권 룰렛 → 당첨이면 claims/{번호}(번호당 1번 · 500P 또는 1,000P · 지급 합계 50만원까지 · 12/8)
 // 당첨(1~4·6·7)이면 wins/{스티커번호}에 번호 뒤 4자리만 남겨 화면의 당첨 롤링에 씀
 // 같은 휴대폰 번호로 여러 스티커 참여 가능
 service cloud.firestore {
@@ -116,8 +116,8 @@ service cloud.firestore {
         && resource.data.bonusDone == false
         && request.resource.data.bonusDone == true
         && (request.resource.data.bonus == 0
-            || (request.resource.data.bonus == 1000
-                && existsAfter(/databases/$(database)/documents/claims/$(get(/databases/$(database)/documents/phones/$(code)).data.phone))))
+            || (request.resource.data.bonus in [500, 1000]   // 12/8: 500P 또는 1,000P
+                && getAfter(/databases/$(database)/documents/claims/$(get(/databases/$(database)/documents/phones/$(code)).data.phone)).data.amount == request.resource.data.bonus))
       ));
     }
 
@@ -174,7 +174,7 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/entries/$(request.resource.data.by)).data.surveyDone == true
       );
     }
-    // 응모권 당첨 1,000P (문서 이름 = 휴대폰 번호 → 번호당 1번): 설문을 마친 꽝 스티커, 같은 순간에 선착순 카운터 +1
+    // 응모권 당첨 500P · 1,000P (문서 이름 = 휴대폰 번호 → 번호당 1번): 설문을 마친 꽝 스티커, 같은 순간에 지급 합계 카운터에 더함 (12/8)
     match /claims/{phone} {
       allow read, update, delete: if isAdmin();
       allow create: if isAdmin() || (
@@ -182,14 +182,14 @@ service cloud.firestore {
         && isPhone(phone)
         && request.resource.data.phone == phone
         && request.resource.data.keys().hasOnly(['phone','code','store','storeName','amount','src','createdAt'])
-        && request.resource.data.amount == 1000
+        && request.resource.data.amount in [500, 1000]
         && request.resource.data.createdAt == request.time
         && get(/databases/$(database)/documents/phones/$(request.resource.data.code)).data.phone == phone
         && get(/databases/$(database)/documents/entries/$(request.resource.data.code)).data.tier == 5
         && get(/databases/$(database)/documents/entries/$(request.resource.data.code)).data.surveyDone == true
         && get(/databases/$(database)/documents/entries/$(request.resource.data.code)).data.bonusDone == false
         && request.resource.data.store == get(/databases/$(database)/documents/entries/$(request.resource.data.code)).data.store
-        && getAfter(/databases/$(database)/documents/entries/$(request.resource.data.code)).data.bonus == 1000
+        && getAfter(/databases/$(database)/documents/entries/$(request.resource.data.code)).data.bonus == request.resource.data.amount
         && getAfter(/databases/$(database)/documents/stats/bonus).data.wins == get(/databases/$(database)/documents/stats/bonus).data.wins + 1
         && getAfter(/databases/$(database)/documents/stats/bonus).data.last == phone
       );
@@ -216,13 +216,16 @@ service cloud.firestore {
       allow read: if true;
       allow delete: if isAdmin();
     }
-    // 응모권 1,000P 선착순 카운터: claims(번호당 1번)를 새로 만드는 같은 순간에만 +1, 240 넘으면 거부
+    // 응모권 지급 합계 카운터 (12/8): claims(번호당 1번)를 새로 만드는 같은 순간에만 wins +1, paid += 그 당첨 금액. 지급 합계가 50만원을 넘으면 거부
+    // paid가 없는 예전 문서는 wins × 1,000원으로 봄 (12/8 이전 당첨은 모두 1,000P)
     match /stats/bonus {
       allow create, update: if isAdmin() || (
-        request.resource.data.keys().hasOnly(['wins','last'])
+        request.resource.data.keys().hasOnly(['wins','last','paid'])
         && request.resource.data.wins == (resource == null ? 0 : resource.data.wins) + 1
-        && request.resource.data.wins <= 240
         && request.resource.data.last is string
+        && request.resource.data.paid == (resource == null ? 0 : resource.data.get('paid', resource.data.wins * 1000))
+             + getAfter(docOf('claims', request.resource.data.last)).data.amount
+        && request.resource.data.paid <= 500000
         && !exists(docOf('claims', request.resource.data.last))
         && existsAfter(docOf('claims', request.resource.data.last))
       );

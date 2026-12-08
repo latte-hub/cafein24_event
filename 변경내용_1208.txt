@@ -2,6 +2,7 @@
 
 이 묶음에 든 파일
   admin.html          관리자 화면 (설문 결과 표를 새 문항에 맞춤)
+  firestore.rules     보안 규칙 (응모권 500P · 1,000P, 지급 합계 50만원 한도 · 12/8)
   변경내용_1208.txt   이 파일
 
 이 묶음에 없는 파일 (아래 1번을 직접 적용해야 함)
@@ -174,8 +175,13 @@ const BONUS=MAIN;   // 12/8: 응모권 룰렛도 기본 룰렛판 그대로 (500
 
 (라) GitHub 원본(Firebase 방식)을 그대로 쓰는 경우에만 필요한 것
   - js/firebase-config.js 의 EVENT: bonusCap · bonusRate 대신 위 bonusPrizes · bonusBudget
-  - firestore.rules: claims 의 amount == 1000 → amount in [500, 1000],
-    stats/bonus 의 wins <= 240 → 지급 합계(paid) <= 500000 으로, entries 의 bonus == 1000 검사도 [500, 1000]
+  - firestore.rules: 이 묶음에 고친 파일이 들어 있습니다. 바뀐 곳은 세 군데입니다.
+      claims: amount == 1000 → amount in [500, 1000], 기록(entries)의 bonus와 같은 금액이어야 함
+      entries: bonus == 1000 → bonus in [500, 1000], 당첨 문서(claims)의 금액과 같아야 함
+      stats/bonus: wins <= 240 삭제 → paid(지급 합계)를 당첨 금액만큼 올리고 500,000 이하. paid가 없는 예전 문서는 wins × 1,000으로 계산
+    가짜 서버(에뮬레이터)에서 13가지를 시험해 모두 통과했습니다(500P · 1,000P 당첨, 다른 금액 거부, 금액 불일치 거부, 합계 조작 거부, 한도 직전 · 한도 뒤, 같은 번호 재당첨 거부).
+    설문 규칙은 그대로입니다(문항이 줄어도 저장됨).
+    ★ 지금 Firebase에는 쓰기 차단 규칙이 걸려 있습니다(서비스는 Pulse). 이 파일을 Firebase 콘솔에 게시하면 차단이 풀리니, 콘솔에는 올리지 마세요. GitHub 보관용입니다.
   - 지금 서비스는 Pulse에서 판정하므로 이 부분은 참고용입니다.
 
 기획서에서 함께 바뀌는 숫자

@@ -25,6 +25,9 @@ export const EVENT = {
   adminDomain: "cafein24.co.kr", // 이 도메인 메일만 관리자
   bonusCap: 240,                // 만족도 조사 → 응모권 룰렛 1,000P 당첨 한도 (선착순)
   bonusRate: 0.3,               // 응모권 룰렛 당첨 확률
+  // 12/8: 응모권 룰렛 구성 — 500P 15% + 1,000P 10% (꽝 75%), 지급 합계 50만원까지. 위 bonusCap · bonusRate는 예전 값(더 이상 쓰지 않음)
+  bonusPrizes: [ { amount: 1000, rate: 0.10 }, { amount: 500, rate: 0.15 } ],
+  bonusBudget: 500000,
   perStore: 200,                // 매장당 스티커
   // 당첨 보드 목표 수량 (운영 매장 199 + 예비 10 = 210곳 기준. 굿즈는 seed.html에서 정한 수)
   prizeCounts: { 1:10, 2:210, 3:630, 4:2100, 8:10500, 6:10, 7:10 },   // 11/24 변경: 매장당 4등 10장 · 5등(500P) 50장 / 룰렛 굿즈 텀블러 10 · 양산 10

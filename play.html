@@ -634,16 +634,7 @@ const MAIN=[
   {k:'p500',v:500,label:'500',fill:'url(#orG)',ink:'#FFF6EA',name:'5등'}   // 11/24: 5등 500P 추가 (등수 번호 8)
 ];
 // 응모권(만족도 조사) 룰렛: 기본 룰렛과 같은 색 구성 · 1,000P 4칸 + 꽝 4칸 (11/23)
-const BONUS=[
-  {k:'b1',v:1000,label:'1,000',fill:'url(#goldG)',ink:'#3A2410',name:'응모권 룰렛'},
-  {k:'lose',fill:'url(#brG)',ink:'#FFF6EA'},
-  {k:'b1',v:1000,label:'1,000',fill:'url(#grG)',ink:'#FFF6EA',name:'응모권 룰렛'},
-  {k:'lose',fill:'url(#crG)',ink:'#FF4D00'},
-  {k:'b1',v:1000,label:'1,000',fill:'url(#orG)',ink:'#FFF6EA',name:'응모권 룰렛'},
-  {k:'lose',fill:'url(#brG)',ink:'#FFF6EA'},
-  {k:'b1',v:1000,label:'1,000',fill:'url(#rdG)',ink:'#FFF6EA',name:'응모권 룰렛'},
-  {k:'lose',fill:'url(#crG)',ink:'#FF4D00'}
-];
+const BONUS=MAIN;   // 12/8: 응모권 룰렛도 기본 룰렛판 그대로 (500 · 1,000 · 꽝 칸에 멈춤)
 let SEGS=MAIN;
 const R=132,rot=$('#rot');
 const pt=(r,a)=>{a=a*Math.PI/180;return[r*Math.sin(a),-r*Math.cos(a)]};
@@ -800,13 +791,21 @@ function savePhone(p){try{localStorage.setItem(PKEY,JSON.stringify({p,t:Date.now
 function loadPhone(){try{const o=JSON.parse(localStorage.getItem(PKEY)||'null');if(o&&Date.now()-o.t<2*86400000)return o.p;localStorage.removeItem(PKEY)}catch(e){}return ''}
 function clearPhone(){try{localStorage.removeItem(PKEY)}catch(e){}}
 // 이미 쓴 QR을 이어서 할 때: 처음 넣은 번호를 다시 확인
+// 12/8: 휴대폰 번호 칸 — "010-"을 미리 넣어 두고 뒤 8자리만 치면 되게 함 ("010"은 지워지지 않음)
+function phoneField(inp){
+  const fmt=v=>{let d=v.replace(/\D/g,'');if(d.startsWith('8210'))d='0'+d.slice(2);if(!d.startsWith('010'))d='010'+d.replace(/^(01|0)/,'');d=d.slice(0,11);
+    return d.length>7?`${d.slice(0,3)}-${d.slice(3,7)}-${d.slice(7)}`:`${d.slice(0,3)}-${d.slice(3)}`};
+  inp.value='010-';
+  inp.addEventListener('input',()=>{inp.value=fmt(inp.value)});
+  setTimeout(()=>{try{inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length)}catch(e){}},80);
+}
 function confirmPhone(expectMask,then){
   open(`<h3>처음 넣은 번호를 확인해 주세요</h3><p>이 QR로 룰렛을 돌릴 때 넣은 휴대폰 번호를 다시 넣어 주세요.${expectMask?' <span class="nw">('+esc(expectMask)+')</span>':''}</p>
     <label class="lb" for="phone">휴대폰 번호</label><input id="phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="010-0000-0000">
     <div class="err" id="err"></div>
     <div class="btns"><button class="cta" id="go" type="button">확인</button><button class="ghost" id="cancel" type="button">닫기</button></div>`);
   const inp=$('#phone');
-  inp.addEventListener('input',()=>{let d=inp.value.replace(/\D/g,'').slice(0,11);inp.value=d.length>7?`${d.slice(0,3)}-${d.slice(3,7)}-${d.slice(7)}`:d.length>3?`${d.slice(0,3)}-${d.slice(3)}`:d});
+  phoneField(inp);
   $('#cancel').onclick=close;
   $('#go').onclick=()=>{const d=inp.value.replace(/\D/g,'');
     if(!/^010\d{8}$/.test(d)){$('#err').textContent='010으로 시작하는 휴대폰 번호 11자리를 넣어 주세요.';return}
@@ -821,7 +820,7 @@ function askPhone(){
     <div class="err" id="err"></div>
     <div class="btns"><button class="cta" id="go" type="button">번호 확인하고 돌리기</button><button class="ghost" id="cancel" type="button">닫기</button></div>`);
   const inp=$('#phone');
-  inp.addEventListener('input',()=>{let d=inp.value.replace(/\D/g,'').slice(0,11);inp.value=d.length>7?`${d.slice(0,3)}-${d.slice(3,7)}-${d.slice(7)}`:d.length>3?`${d.slice(0,3)}-${d.slice(3)}`:d});
+  phoneField(inp);
   $('#cancel').onclick=close;
   $('#go').onclick=()=>{const d=inp.value.replace(/\D/g,'');
     if(!/^010\d{8}$/.test(d)){$('#err').textContent='010으로 시작하는 휴대폰 번호 11자리를 넣어 주세요.';inp.focus();return}
@@ -921,7 +920,7 @@ async function result(k,isBonus){
     return;
   }
   if(!isBonus){clearPhone();winSurvey=true;render()}   // 당첨: 응모권은 없지만 설문은 보상 없이 참여 가능
-  const s=isBonus?BONUS[0]:MAIN.find(x=>x.k===k);
+  const s=isBonus?{...MAIN.find(x=>x.k===k),name:'응모권 룰렛'}:MAIN.find(x=>x.k===k);
   if(s.goods){
     burst(true);
     open(`<span class="rank-tag g">굿즈 당첨</span><div class="big gold" style="font-size:40px">${s.goods}</div>
@@ -948,26 +947,22 @@ const SURVEY=[
  {id:5,t:'가장 자주 오시는 때는 언제인가요?',type:'one',o:['평일 새벽(0~6시)','평일 아침(6~11시)','평일 점심(11~14시)','평일 오후(14~18시)','평일 저녁(18~22시)','평일 밤(22~24시)','주말 낮','주말 저녁·밤·새벽']},
  {id:6,t:'주로 어떻게 이용하시나요?',type:'one',o:['사서 바로 나가요(포장)','잠깐 앉아서 쉬어요(30분 이내)','공부·일을 해요(1시간 이상)','친구와 이야기 나눠요']},
  {sec:'2. 왜 카페인24인가요'},
- {id:7,t:'카페인24를 고르는 가장 큰 이유는 무엇인가요?',type:'multi',max:2,o:['가까워서','24시간 열려 있어서','가격','맛','눈치 보지 않고 편하게 있을 수 있어서','공부·일하기 좋아서','기타'],etc:1},
- {id:8,t:'카페인24가 없다면 주로 어디에 가실 것 같나요?',type:'one',o:['저가 커피 브랜드(메가·컴포즈·빽다방 등)','다른 무인카페','대형 카페(스타벅스 등)','동네 개인 카페','편의점 커피','카페에 가지 않음']},
+ {id:7,t:'카페인24를 찾아오시는 이유는 무엇인가요?',type:'multi',max:3,o:['가까워서','24시간 열려 있어서','가격','맛','눈치 보지 않고 편하게 있을 수 있어서','공부·일하기 좋아서','기타'],etc:1},
  {sec:'3. 메뉴'},
- {id:9,t:'가장 자주 주문하시는 메뉴는 무엇인가요?',type:'one',o:['아메리카노','라떼','논커피(초코·밀크티 등)','에이드·티','디저트']},
  {id:10,t:'이런 메뉴가 나오면 꼭 먹어보고 싶다!',type:'multi',max:2,o:['카페인24만의 시그니처 라떼','과일 음료(딸기 등 시즌 과일)','고소한 라떼(곡물·견과)','디카페인·당 줄인 음료','따뜻한 차','빵·쿠키 같은 간식','샌드위치 같은 식사 대용','기타'],etc:1},
- {id:11,t:'마음에 드는 새 메뉴라면 얼마까지 내실 수 있나요?',type:'one',o:['2,500원','3,500원','4,500원','5,500원 이상']},
  {sec:'4. 평가'},
  {id:12,t:'아래 항목은 얼마나 만족스러우신가요?',type:'matrix',rows:['음료 맛','가격','매장 청결','앉아 있기 편함(좌석·콘센트·온도)'],hint:'1점 매우 불만족 ~ 5점 매우 만족'},
- {id:13,t:'아쉬웠던 점은 무엇인가요?',type:'multi',max:2,o:['청결','좌석·콘센트 부족','음료 나오는 시간','머신 고장·품절','키오스크 사용','온도·소음','메뉴가 적음','아쉬운 점 없음','기타'],etc:1},
+ {id:13,t:'아쉬웠던 점은 무엇인가요?',type:'multi',max:3,o:['맛이 없음','청결','좌석·콘센트 부족','음료 나오는 시간','머신 고장·품절','온도·소음','메뉴가 적음','아쉬운 점 없음','기타'],etc:1},
  {id:14,t:'카페인24의 가장 좋은 점을 한 줄로 알려주세요.',type:'text',opt:1},
  {sec:'5. 앞으로'},
- {id:15,t:'무엇이 있으면 더 자주 오시겠어요?',type:'multi',max:2,o:['스탬프·포인트 적립','특정 시간대 할인','신메뉴·시즌 한정 메뉴','간식·식사 대용 메뉴','디카페인 음료','할인 쿠폰','기타'],etc:1},
- {id:16,t:'카페인24를 지인에게 추천할 마음은 얼마나 되시나요?',type:'nps'},
- {id:17,t:'카페인24에서 딱 한 가지만 바꿀 수 있다면?',type:'text',opt:1}
+ {id:15,t:'무엇이 있으면 카페인24에 더 자주 오시겠어요?',type:'multi',max:2,o:['언제 와도 깨끗한 매장','이번 룰렛 같은 참여 이벤트','새로 나오는 신메뉴','다양하고 맛있는 다과','몸에 좋은 건강한 다과','공부하거나 일하기 좋은 자리','단골 손님에게 주는 혜택','기타'],etc:1},
+ {id:17,t:'카페인24 사장님께 하고 싶은 말은?',type:'text',opt:1}
 ];
 function survey(){
   // 11/24: 한 화면에 질문 하나씩 넘기는 방식 (저장되는 형식은 예전과 같음)
   const isWin=winSurvey&&!lastLose;   // 당첨 손님: 의견만 받고 응모권 룰렛은 없음
   const ans={},txt={},etc={};
-  const QS=SURVEY.filter(q=>q.id),PER=2,sendLabel=isWin?'의견 보내기':'제출하고 응모권 받기';
+  const QS=SURVEY.filter(q=>q.id),PER=4,sendLabel=isWin?'의견 보내기':'제출하고 응모권 받기';
   const secOf=q=>{let s='';for(const x of SURVEY){if(x.sec)s=x.sec;if(x===q)break}return s};
   const filled=q=>q.type==='matrix'?Object.keys(ans[q.id]||{}).length>=q.rows.length:q.type==='nps'?ans[q.id]!==undefined:q.type==='text'?!!(txt[q.id]||'').trim():(ans[q.id]||[]).length>0;
   const why=q=>q.type==='matrix'?'모든 항목의 점수를 골라 주세요.':q.type==='nps'?'점수를 골라 주세요.':'하나를 골라 주세요.';
@@ -989,7 +984,7 @@ function survey(){
     if(q.type==='text')body=`<input type="text" id="svTx" placeholder="자유롭게 적어주세요" maxlength="200" value="${esc(txt[q.id]||'')}" enterkeyhint="${i===N-1?'done':'next'}">`;
     const html=`<div class="svw">
       <div class="svh"><div class="svbar" role="progressbar" aria-valuemin="0" aria-valuemax="${N}" aria-valuenow="${i+1}"><i style="width:${Math.round((i+1)/N*100)}%"></i></div><div class="svm"><span>${secOf(q)}</span><b>${i+1} / ${N}</b></div></div>
-      <div class="svb">${i===0?`<p class="lead">카페인24 만족도 조사 · 답변은 메뉴와 매장 운영을 더 좋게 만드는 데만 써요.${isWin?' 당첨되신 분은 추가 룰렛 없이 의견만 받아요.':''}</p>`:''}${tag}<div class="svq">${q.t}${q.type==='matrix'?` <small>(${s.from/PER+1}/${Math.ceil(q.rows.length/PER)})</small>`:''}</div>${body}</div>
+      <div class="svb">${i===0?`<p class="lead">카페인24 만족도 조사 · 답변은 메뉴와 매장 운영을 더 좋게 만드는 데만 써요.${isWin?' 당첨되신 분은 추가 룰렛 없이 의견만 받아요.':''}</p>`:''}${tag}<div class="svq">${q.t}${q.type==='matrix'&&q.rows.length>PER?` <small>(${s.from/PER+1}/${Math.ceil(q.rows.length/PER)})</small>`:''}</div>${body}</div>
       <div class="svf"><div class="err" id="serr"></div><div class="svnav"><button class="svprev" id="svPrev" type="button">${i===0?'닫기':'이전'}</button><button class="cta" id="svNext" type="button">다음</button></div></div></div>`;
     if(first){open(html);first=false;document.activeElement&&document.activeElement.blur()}else{sheet.innerHTML=html;sheet.scrollTop=0}
     label();
@@ -1084,21 +1079,27 @@ $('#surveyBtn').onclick=()=>{if(surveyDone||!(lastLose||winSurvey))return;
 /* ── 5. 응모권 룰렛 (1,000P · 선착순) ── */
 async function spinBonus(){
   if(busy)return;busy=true;render();cta.textContent='두구두구…';startFree();
-  let win=0;
+  // 12/8: 응모권 500P 15% · 1,000P 10% · 지급 합계 50만원 한도 (설정은 js/firebase-config.js의 bonusPrizes · bonusBudget)
+  const BP=EVENT.bonusPrizes||[{amount:1000,rate:EVENT.bonusRate}],BUD=EVENT.bonusBudget??EVENT.bonusCap*1000;
+  let amt=0;
   try{
-    const s=await getDoc(doc(db,'stats','bonus'));const wins=s.exists()?(s.data().wins||0):0;
-    bonusClosed=wins>=EVENT.bonusCap;
-    win=(!bonusClosed&&Math.random()<EVENT.bonusRate)?1:0;
-    const b=writeBatch(db);
-    if(win){
-      b.set(doc(db,'claims',phone),{phone,code,store:storeCode,storeName,amount:1000,src:'survey',createdAt:serverTimestamp()});
-      b.set(doc(db,'stats','bonus'),{wins:increment(1),last:phone},{merge:true});
-      b.update(doc(db,'entries',code),{bonusDone:true,bonus:1000});
-    }else b.update(doc(db,'entries',code),{bonusDone:true,bonus:0});
-    try{await b.commit()}
-    catch(e){ // 선착순 마감 등으로 당첨 저장이 안 되면 꽝으로
-      if(!win)throw e;
-      console.warn(e);win=0;bonusClosed=true;
+    const x=Math.random();let acc=0,pick=0;for(const z of BP){acc+=z.rate;if(x<acc){pick=z.amount;break}}
+    let saved=false;
+    for(let i=0;i<2&&!saved;i++){   // 같은 순간에 다른 손님이 당첨돼 합계가 바뀌면 한 번 더 시도
+      const s=await getDoc(doc(db,'stats','bonus'));const sd=s.exists()?s.data():{};const wins=sd.wins||0,paid=sd.paid??wins*1000;
+      const min=Math.min(...BP.map(z=>z.amount));bonusClosed=paid+min>BUD;
+      amt=pick;if(amt&&paid+amt>BUD)amt=paid+min<=BUD?min:0;   // 남은 한도가 모자라면 작은 금액으로, 그것도 안 되면 꽝
+      const b=writeBatch(db);
+      if(amt){
+        b.set(doc(db,'claims',phone),{phone,code,store:storeCode,storeName,amount:amt,src:'survey',createdAt:serverTimestamp()});
+        b.set(doc(db,'stats','bonus'),{wins:wins+1,last:phone,paid:paid+amt},{merge:true});
+        b.update(doc(db,'entries',code),{bonusDone:true,bonus:amt});
+      }else b.update(doc(db,'entries',code),{bonusDone:true,bonus:0});
+      try{await b.commit();saved=true}
+      catch(e){if(!amt)throw e;console.warn(e)}
+    }
+    if(!saved){ // 번호당 1번 · 한도 마감 등으로 당첨 저장이 안 되면 꽝으로
+      amt=0;bonusClosed=true;
       const b2=writeBatch(db);b2.update(doc(db,'entries',code),{bonusDone:true,bonus:0});await b2.commit().catch(()=>{});
     }
   }catch(e){
@@ -1106,7 +1107,7 @@ async function spinBonus(){
     if(e.code==='permission-denied'){bonus=0;drawWheel(MAIN);toast('이미 응모권을 사용했어요')}else toast('연결이 불안정해요. 다시 눌러 주세요.');
     return render();
   }
-  const k=win?'b1':'lose';
+  const k=amt>=1000?'p1':amt>=500?'p500':'lose';   // 기본 룰렛판의 1,000 · 500 · 꽝 칸에 멈춤
   spinToIndex(indexOf(k),()=>{busy=false;bonus=0;setTimeout(()=>{drawWheel(MAIN);render();result(k,true)},reduce?0:300)});
 }
 cta.onclick=()=>{if(spinning||busy)return;
